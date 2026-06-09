@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 虚拟环境
+.venv/
+venv/
+myenv*/
+env/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+
+# 测量数据(单个动辄几百 MB,不入库)
+*.csv
+*.npz
+*.bin
+*.dat
+
+# 截图 / 抓帧产物
+*.png
+*.bmp
+*.jpg
+*.jpeg
+*.tiff
+
+# 但保留 README 里引用的示例文件名占位(如有需要,显式排除)
+# !docs/example.png
+
+# 输出目录约定
+captures/
+recordings/
+shots/

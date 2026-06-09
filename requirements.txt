@@ -1,0 +1,5 @@
+pyvisa>=1.13
+pyvisa-py>=0.7      # 纯 Python VISA 后端,无需安装 NI-VISA
+numpy>=1.24
+psutil>=5.9          # pyvisa-py 走 TCPIP/VXI-11 时推荐安装
+zeroconf>=0.131      # pyvisa-py 用于 mDNS 发现示波器(可选)
