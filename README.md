@@ -41,6 +41,19 @@ pip install -r requirements.txt
 - `psutil>=5.9` —— pyvisa-py 走 TCPIP 时推荐
 - `zeroconf>=0.131` —— mDNS 自动发现(可选)
 
+### 强烈建议:把 VISA 后端钉死成 pyvisa-py
+
+如果你的机器上同时装了 NI-VISA(macOS 上 `/Library/Frameworks/visa.framework` 存在,或 Windows 装过 NI-VISA / Keysight Connection Expert),**pyvisa 默认会优先选 NI-VISA**,而 NI-VISA 与 Siglent SDS7000A 的 VXI-11 实现偶发不兼容,会让 `open_resource` 无限阻塞。
+
+本仓库的驱动已经在代码里默认 `visa_backend="@py"`,所以**本项目脚本不受影响**。但**机器上其它用 pyvisa 的脚本仍可能踩坑**,所以推荐永久把 pyvisa 后端钉成 pyvisa-py:
+
+```bash
+# 加到 ~/.zshrc 或 ~/.bashrc
+export PYVISA_LIBRARY="@py"
+```
+
+详见下文 [已知踩坑 → macOS / Windows 上的 NI-VISA 抽风](#macos--windows-上的-ni-visa-抽风导致-open_resource-卡死)。
+
 ---
 
 ## 网络连接
@@ -64,6 +77,7 @@ ping 192.168.100.203
 ├── read_multi_channel.py   # CLI:读多通道波形 → CSV / NPZ
 ├── screenshot.py           # CLI:抓屏幕 → PNG / BMP / JPG / TIFF
 ├── diagnose_phase.py       # 诊断:相位差/同帧验证
+├── check_connection.py     # 健康检查:网络层 → VISA → 示波器状态 → 驱动各功能
 ├── process_sin_noise.py    # 示例:配合 pycosh 处理双 BPD 数据(用户专属,可忽略)
 ├── verify_pycosh.py        # 示例:pycosh 数值校验(用户专属,可忽略)
 ├── requirements.txt
@@ -76,6 +90,28 @@ ping 192.168.100.203
 ---
 
 ## 快速开始
+
+### 0. 连通性与驱动健康检查(建议第一步)
+
+新机器、新示波器、或怀疑"是不是连不上了"时,直接跑这个,15 秒内出一份完整体检报告:
+
+```bash
+python check_connection.py 192.168.100.202
+python check_connection.py 192.168.100.202 --vnc-port 5900     # 顺便测 VNC 端口
+python check_connection.py 192.168.100.202 --no-waveform       # 跳过最耗时的整帧拉取
+python check_connection.py 192.168.100.202 --backend @ivi      # 强制走 NI-VISA(默认 @py)
+```
+
+输出分四层(每步带耗时):
+
+1. **网络层** —— ICMP ping、TCP 111(VXI-11)、5900(VNC)、80(Web UI)
+2. **VISA / SCPI 层** —— pyvisa-py 版本、`open_resource`、`*IDN?`
+3. **示波器当前状态** —— 触发态、采样率、存储深度、时基、每通道开关 / vdiv
+4. **驱动功能** —— `stop()` / 读 preamble / 单通道全波形 / `read_channels()` / `screenshot()`
+
+最后给出 `通过 N/M  警告 W  失败 F` 摘要。**脚本结束前会自动恢复原触发状态**(读取前是 Run/Auto 的话,跑完会重新 `:TRIG:RUN`),不会让示波器卡在 Stop 上。
+
+---
 
 ### 1. 多通道同帧波形读取
 
@@ -190,7 +226,15 @@ python diagnose_phase.py 192.168.100.203 --channels C2 C4
 
 ```python
 class SDS7404:
-    def __init__(self, host: str, timeout_ms: int = 20_000, ...) -> None
+    def __init__(
+        self,
+        host: str,
+        timeout_ms: int = 20_000,
+        resource_manager: pyvisa.ResourceManager | None = None,
+        visa_backend: str = "@py",          # 默认 pyvisa-py(避开 NI-VISA 抽风)
+        connect_retries: int = 3,
+        connect_retry_delay_s: float = 2.0,
+    ) -> None
     def idn(self) -> str                                # *IDN?
     def stop(self) -> None                              # :TRIGger:STOP
     def run(self) -> None                               # :TRIGger:RUN
@@ -198,6 +242,15 @@ class SDS7404:
     def read_channels(self, channels) -> MultiChannelFrame
     def screenshot(self, fmt: str = "PNG") -> bytes
     def close(self) -> None
+```
+
+如果你确实想用 NI-VISA(比如要并发驱动 GPIB / USB-TMC 别的仪器),传 `visa_backend="@ivi"` 或自带 `resource_manager`:
+
+```python
+import pyvisa
+rm = pyvisa.ResourceManager("@ivi")
+with SDS7404("192.168.100.202", resource_manager=rm) as scope:
+    ...
 ```
 
 支持上下文管理器,推荐用 `with` 语法,避免连接泄漏。
@@ -216,6 +269,38 @@ class MultiChannelFrame:
 ---
 
 ## 已知踩坑 / 实测结论
+
+### macOS / Windows 上的 NI-VISA 抽风导致 `open_resource` 卡死
+
+**症状**:`SDS7404(host)` 卡在 `open_resource`,几十秒乃至无限期没响应,Ctrl-C 才能退出。`check_connection.py` 的输出会停在"VISA / SCPI 层"小节,只打印一行 `pyvisa 后端 ...` 后就再无下文。
+
+**根因**:`pyvisa.ResourceManager()` 不指定后端时,会按 `['ivi', 'py']` 顺序找,**只要 NI-VISA 能加载就被选**。但 NI-VISA 的 VXI-11 实现在 macOS 上和 Siglent SDS7000A 的 VXI-11 实现协商时会触发死锁(典型表现:NI 的 launchd 守护进程或 license daemon 等服务卡住)。这种抽风**与你的脚本无关**,完全在 VISA 层。
+
+**症状的"飘忽"**:重启 Mac 或刚装好 NI 软件后,NI-VISA 加载得快 → 卡死;反之 NI-VISA 加载失败 → pyvisa 自动回退到 pyvisa-py → 一切正常。所以你会觉得"昨天还好好的,今天就连不上"。
+
+**仓库内的修复**(已在代码里):
+
+- `SDS7404.__init__` 默认 `visa_backend="@py"`,直接绕开 NI-VISA
+- `check_connection.py` 默认 `--backend @py`,也可显式 `--backend @ivi` 测 NI-VISA 是否健康
+
+**全局修复**(推荐写进 shell rc):
+
+```bash
+export PYVISA_LIBRARY="@py"
+```
+
+这样**机器上所有用 pyvisa 的脚本**都不会再去碰 NI-VISA,根治。
+
+**如果你必须用 NI-VISA**(其它项目要驱动 GPIB / USB-TMC):
+
+```bash
+# macOS 重启 NI 守护进程
+sudo launchctl kickstart -k system/com.ni.visa.MessageDispatcher 2>/dev/null
+sudo killall -9 nipalsm nivisaserver 2>/dev/null
+# 或者直接重启 Mac
+```
+
+---
 
 ### `:PRINt? PNG` 直接返回原始字节
 
