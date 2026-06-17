@@ -6,6 +6,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# 打包产物
+build/
+dist/
+*.whl
+
 # 虚拟环境
 .venv/
 venv/
