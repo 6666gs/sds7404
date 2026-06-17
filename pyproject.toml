@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sds7404"
+version = "0.1.0"
+description = "鼎阳 SDS7404A H12(12-bit, 4 GHz, 20 GSa/s, 4 通道)示波器 LAN 远控驱动"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "wux_mac" }]
+dependencies = [
+    "pyvisa>=1.13",
+    "pyvisa-py>=0.7",
+    "numpy>=1.24",
+    "psutil>=5.9",
+]
+
+[project.urls]
+Homepage = "https://github.com/6666gs/sds7404"
+
+# 扁平布局:只把驱动本体 sds7404.py 作为顶层模块发布。
+# CLI 脚本(check_connection.py 等)是仓库内调试工具,不随包安装。
+[tool.setuptools]
+py-modules = ["sds7404"]

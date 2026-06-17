@@ -74,7 +74,7 @@ ping 192.168.100.203
 ```text
 .
 ├── sds7404.py              # 驱动核心(SDS7404 类 + 解析工具)
-├── __init__.py             # 包入口:重新导出 SDS7404 / MultiChannelFrame 等
+├── pyproject.toml          # 打包元数据:可 pip 安装为单模块包 sds7404
 ├── read_multi_channel.py   # CLI:读多通道波形 → CSV / NPZ
 ├── screenshot.py           # CLI:抓屏幕 → PNG / BMP / JPG / TIFF
 ├── diagnose_phase.py       # 诊断:相位差/同帧验证
@@ -90,11 +90,20 @@ ping 192.168.100.203
 
 ### 作为依赖被引用
 
-其他项目可把本仓库以 git submodule 形式放在自己的 `vendor/sds7404` 下,然后::
+本仓库是可 **pip 安装**的单模块包。其他项目在 `requirements.txt` 里直接写::
+
+    sds7404 @ git+https://github.com/6666gs/sds7404.git
+
+或在命令行::
+
+    pip install "sds7404 @ git+https://github.com/6666gs/sds7404.git"
+
+装好后即可::
 
     from sds7404 import SDS7404, MultiChannelFrame
 
-包顶层的 `__init__.py` 已重新导出公共类,无需关心内部模块布局。
+> 需要锁定版本时,在 URL 末尾追加 `@<tag 或 commit>`,例如
+> `...sds7404.git@v0.1.0`,避免随 `main` 漂移。
 
 ---
 
