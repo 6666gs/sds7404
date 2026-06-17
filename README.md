@@ -74,18 +74,27 @@ ping 192.168.100.203
 ```text
 .
 ├── sds7404.py              # 驱动核心(SDS7404 类 + 解析工具)
+├── __init__.py             # 包入口:重新导出 SDS7404 / MultiChannelFrame 等
 ├── read_multi_channel.py   # CLI:读多通道波形 → CSV / NPZ
 ├── screenshot.py           # CLI:抓屏幕 → PNG / BMP / JPG / TIFF
 ├── diagnose_phase.py       # 诊断:相位差/同帧验证
 ├── check_connection.py     # 健康检查:网络层 → VISA → 示波器状态 → 驱动各功能
-├── process_sin_noise.py    # 示例:配合 pycosh 处理双 BPD 数据(用户专属,可忽略)
-├── verify_pycosh.py        # 示例:pycosh 数值校验(用户专属,可忽略)
 ├── requirements.txt
 ├── README.md
 └── .gitignore
 ```
 
-> `process_sin_noise.py` 与 `verify_pycosh.py` 是与本驱动**配套使用**的下游分析脚本(双平衡光电探测互相关激光相位噪声分析),依赖外部 `pycosh` 库。和示波器远控本身无关,普通用户可以忽略。
+> 本仓库只包含**示波器设备远控/调试**模块。上层的激光相位噪声分析(双平衡
+> 探测互相关、`pycosh` 等)已独立到 [`pycosh-analyzer`](https://github.com/6666gs/pycosh-analyzer) 项目,
+> 后者以 git submodule 方式引用本仓库的驱动。
+
+### 作为依赖被引用
+
+其他项目可把本仓库以 git submodule 形式放在自己的 `vendor/sds7404` 下,然后::
+
+    from sds7404 import SDS7404, MultiChannelFrame
+
+包顶层的 `__init__.py` 已重新导出公共类,无需关心内部模块布局。
 
 ---
 
